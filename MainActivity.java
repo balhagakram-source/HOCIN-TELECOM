@@ -35,13 +35,21 @@ public class MainActivity extends Activity {
         web.addJavascriptInterface(new PrinterBridge(), "AndroidPrinter");
         adapter = BluetoothAdapter.getDefaultAdapter();
         web.loadUrl("file:///android_asset/index.html");
-        if (Build.VERSION.SDK_INT >= 31 && checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(new String[]{Manifest.permission.BLUETOOTH_CONNECT}, REQ_BT);
-        }
+        requestBluetoothPermissionsIfNeeded();
     }
 
     private boolean canConnect() {
         return Build.VERSION.SDK_INT < 31 || checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private boolean canScan() {
+        return Build.VERSION.SDK_INT < 31 || checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private void requestBluetoothPermissionsIfNeeded() {
+        if (Build.VERSION.SDK_INT >= 31 && (!canConnect() || !canScan())) {
+            requestPermissions(new String[]{Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT}, REQ_BT);
+        }
     }
 
     public class PrinterBridge {
@@ -61,7 +69,7 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface public String print(String address, String text) {
             if (adapter == null) return "Bluetooth unavailable";
-            if (!canConnect()) return "Bluetooth permission missing";
+            if (!canConnect() || !canScan()) return "Bluetooth permission missing";
             BluetoothSocket socket = null;
             try {
                 BluetoothDevice device = adapter.getRemoteDevice(address);
@@ -86,7 +94,7 @@ public class MainActivity extends Activity {
 
     @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(requestCode, permissions, results);
-        if (requestCode == REQ_BT && results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED)
+        if (requestCode == REQ_BT && canConnect() && canScan())
             Toast.makeText(this, "تم السماح بالبلوتوث", Toast.LENGTH_SHORT).show();
     }
 
