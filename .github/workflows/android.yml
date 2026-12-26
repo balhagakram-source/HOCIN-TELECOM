@@ -2,9 +2,9 @@ name: Android CI
 
 on:
   push:
-    branches: ["main"]
+    branches: ["main", "phase-1/android-gradle-project"]
   pull_request:
-    branches: ["main"]
+    branches: ["main", "phase-1/android-gradle-project"]
 
 jobs:
   build:
@@ -31,6 +31,12 @@ jobs:
           gradle-version: "8.9"
       - name: Verify Gradle wrapper
         run: ./gradlew --version
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Test offline business calculations and ESC/POS raster encoding
+        run: node --test app/src/test/js/business.test.js
       - name: Build, test, and lint
         run: ./gradlew --no-daemon clean testDebugUnitTest lint assembleDebug
       - name: Upload debug APK

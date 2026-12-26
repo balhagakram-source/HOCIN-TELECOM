@@ -11,6 +11,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.util.Base64
 import android.webkit.JavascriptInterface
 import android.webkit.JsResult
 import android.webkit.ValueCallback
@@ -70,7 +71,7 @@ class MainActivity : Activity() {
                     filePathCallback.onReceiveValue(null)
                     Toast.makeText(
                         this@MainActivity,
-                        "تعذر فتح ملف النسخة الاحتياطية",
+                        localized("تعذر فتح ملف النسخة الاحتياطية", "Could not open the backup file"),
                         Toast.LENGTH_LONG
                     ).show()
                     true
@@ -123,7 +124,23 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun localized(arabic: String, english: String): String =
+        if (getSharedPreferences(SETTINGS_PREFS, MODE_PRIVATE).getString(LANGUAGE_KEY, "ar") == "en") {
+            english
+        } else {
+            arabic
+        }
+
     private inner class PrinterBridge {
+        @JavascriptInterface
+        fun setLanguage(language: String) {
+            if (language == "ar" || language == "en") {
+                getSharedPreferences(SETTINGS_PREFS, MODE_PRIVATE).edit()
+                    .putString(LANGUAGE_KEY, language)
+                    .apply()
+            }
+        }
+
         @JavascriptInterface
         fun listDevices(): String {
             val adapter = bluetoothAdapter ?: return "NO_BLUETOOTH"
@@ -192,6 +209,95 @@ class MainActivity : Activity() {
         }
 
         @JavascriptInterface
+        fun printImage(address: String, rasterBase64: String): String {
+            val adapter = bluetoothAdapter ?: return "Bluetooth unavailable"
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED
+            ) {
+                runOnUiThread { requestBluetoothPermissionIfNeeded() }
+                return "Bluetooth permission missing"
+            }
+            if (rasterBase64.length > MAX_RECEIPT_BASE64_LENGTH) return "Receipt is too large"
+
+            var socket: BluetoothSocket? = null
+            return try {
+                if (!adapter.isEnabled) return "Bluetooth is disabled"
+                val raster = Base64.decode(rasterBase64, Base64.DEFAULT)
+                if (raster.size < 8 || raster[0] != 0x1d.toByte() ||
+                    raster[1] != 0x76.toByte() || raster[2] != 0x30.toByte()
+                ) return "Invalid receipt raster"
+                val device = adapter.getRemoteDevice(address)
+                socket = device.createRfcommSocketToServiceRecord(SPP_UUID)
+                socket.connect()
+                socket.use { connectedSocket ->
+                    val output = connectedSocket.outputStream
+                    output.write(byteArrayOf(0x1b, 0x40))
+                    output.write(raster)
+                    output.write(byteArrayOf(0x0a, 0x0a, 0x1d, 0x56, 0x00))
+                    output.flush()
+                }
+                "OK"
+            } catch (_: SecurityException) {
+                try {
+                    socket?.close()
+                } catch (_: IOException) {
+                    // Return the permission error below.
+                }
+                "Bluetooth permission missing"
+            } catch (e: Exception) {
+                try {
+                    socket?.close()
+                } catch (_: IOException) {
+                    // Return the original connection error below.
+                }
+                "Print error: ${e.message ?: "Bluetooth connection failed"}"
+            }
+        }
+
+        @JavascriptInterface
+        fun printRaw(address: String, payloadBase64: String): String {
+            val adapter = bluetoothAdapter ?: return "Bluetooth unavailable"
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED
+            ) {
+                runOnUiThread { requestBluetoothPermissionIfNeeded() }
+                return "Bluetooth permission missing"
+            }
+            if (payloadBase64.length > MAX_RECEIPT_BASE64_LENGTH) return "Print payload is too large"
+
+            var socket: BluetoothSocket? = null
+            return try {
+                if (!adapter.isEnabled) return "Bluetooth is disabled"
+                val payload = Base64.decode(payloadBase64, Base64.DEFAULT)
+                if (payload.isEmpty()) return "Print payload is empty"
+                val device = adapter.getRemoteDevice(address)
+                socket = device.createRfcommSocketToServiceRecord(SPP_UUID)
+                socket.connect()
+                socket.use { connectedSocket ->
+                    connectedSocket.outputStream.apply {
+                        write(payload)
+                        flush()
+                    }
+                }
+                "OK"
+            } catch (_: SecurityException) {
+                try {
+                    socket?.close()
+                } catch (_: IOException) {
+                    // Return the permission error below.
+                }
+                "Bluetooth permission missing"
+            } catch (e: Exception) {
+                try {
+                    socket?.close()
+                } catch (_: IOException) {
+                    // Return the original connection error below.
+                }
+                "Print error: ${e.message ?: "Bluetooth connection failed"}"
+            }
+        }
+
+        @JavascriptInterface
         fun exportBackup(json: String) {
             runOnUiThread {
                 pendingBackup = json
@@ -206,7 +312,8 @@ class MainActivity : Activity() {
                     pendingBackup = null
                     Toast.makeText(
                         this@MainActivity,
-                        "تعذر حفظ النسخة الاحتياطية: ${e.message ?: "خطأ غير معروف"}",
+                        localized("تعذر حفظ النسخة الاحتياطية", "Could not save backup") +
+                            ": ${e.message ?: localized("خطأ غير معروف", "unknown error")}",
                         Toast.LENGTH_LONG
                     ).show()
                 }
@@ -236,11 +343,16 @@ class MainActivity : Activity() {
                 contentResolver.openOutputStream(uri)?.use { output ->
                     output.write(backup.toByteArray(StandardCharsets.UTF_8))
                 } ?: throw IOException("Unable to open the selected file")
-                Toast.makeText(this, "تم حفظ النسخة الاحتياطية", Toast.LENGTH_LONG).show()
+                Toast.makeText(
+                    this,
+                    localized("تم حفظ النسخة الاحتياطية", "Backup saved"),
+                    Toast.LENGTH_LONG
+                ).show()
             } catch (e: IOException) {
                 Toast.makeText(
                     this,
-                    "تعذر حفظ النسخة الاحتياطية: ${e.message ?: "خطأ في الملف"}",
+                    localized("تعذر حفظ النسخة الاحتياطية", "Could not save backup") +
+                        ": ${e.message ?: localized("خطأ في الملف", "file error")}",
                     Toast.LENGTH_LONG
                 ).show()
             }
@@ -256,7 +368,11 @@ class MainActivity : Activity() {
         if (requestCode == REQUEST_BLUETOOTH_PERMISSION &&
             grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED
         ) {
-            Toast.makeText(this, "تم السماح بالبلوتوث", Toast.LENGTH_SHORT).show()
+            Toast.makeText(
+                this,
+                localized("تم السماح بالبلوتوث", "Bluetooth access granted"),
+                Toast.LENGTH_SHORT
+            ).show()
         }
     }
 
@@ -283,10 +399,13 @@ class MainActivity : Activity() {
     }
 
     companion object {
-        private const val ASSET_URL = "file:///android_asset/index.html"
+        private const val ASSET_URL = "file:///android_asset/app.html"
+        private const val MAX_RECEIPT_BASE64_LENGTH = 2_000_000
         private const val REQUEST_BLUETOOTH_PERMISSION = 41
         private const val REQUEST_IMPORT_BACKUP = 42
         private const val REQUEST_EXPORT_BACKUP = 43
+        private const val SETTINGS_PREFS = "hocin_settings"
+        private const val LANGUAGE_KEY = "language"
         private val SPP_UUID: UUID =
             UUID.fromString("00001101-0000-1000-8000-00805F9B34FB")
     }
