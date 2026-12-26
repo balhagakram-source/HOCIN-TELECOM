@@ -123,16 +123,13 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun canConnectBluetooth(): Boolean {
-        return Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
-            checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
-    }
-
     private inner class PrinterBridge {
         @JavascriptInterface
         fun listDevices(): String {
             val adapter = bluetoothAdapter ?: return "NO_BLUETOOTH"
-            if (!canConnectBluetooth()) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED
+            ) {
                 runOnUiThread { requestBluetoothPermissionIfNeeded() }
                 return "PERMISSION"
             }
@@ -154,7 +151,9 @@ class MainActivity : Activity() {
         @JavascriptInterface
         fun print(address: String, text: String): String {
             val adapter = bluetoothAdapter ?: return "Bluetooth unavailable"
-            if (!canConnectBluetooth()) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED
+            ) {
                 runOnUiThread { requestBluetoothPermissionIfNeeded() }
                 return "Bluetooth permission missing"
             }
@@ -175,6 +174,13 @@ class MainActivity : Activity() {
                     output.flush()
                 }
                 "OK"
+            } catch (_: SecurityException) {
+                try {
+                    socket?.close()
+                } catch (_: IOException) {
+                    // The permission error is returned below.
+                }
+                "Bluetooth permission missing"
             } catch (e: Exception) {
                 try {
                     socket?.close()
