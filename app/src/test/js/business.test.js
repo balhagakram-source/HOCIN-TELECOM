@@ -14,15 +14,16 @@ test('preserves hocinDB collections and adds missing offline business records', 
     }
 });
 
-test('calculates repair and sales profit independently and subtracts expenses', () => {
+test('keeps completed repair and sales profit separate from expenses', () => {
     const db = business.normalizeDatabase({
-        repairs: [{ price: 2500, inDate: '2026-03-02' }],
+        repairs: [{ id: 1, price: 2500, status: 'تم التصليح', completionDate: '2026-03-02' }],
         sales: [{ price: 800, buy: 500, qty: 2, date: '2026-03-02' }],
         expenses: [{ amount: 100, date: '2026-03-02' }]
     });
     assert.deepEqual(business.profitSummary(db, '2026-03-01', '2026-03-31'), {
         repairRevenue: 2500, sparePartCost: 0, repairProfit: 2500,
-        salesProfit: 600, expenses: 100, totalProfit: 3000
+        salesRevenue: 1600, salesCost: 1000, salesProfit: 600,
+        expenses: 100, totalProfit: 3100
     });
     assert.equal(business.profitSummary(db, '2026-04-01', '2026-04-30').totalProfit, 0);
 });
@@ -33,6 +34,15 @@ test('backup merge retains local entries and does not duplicate matching IDs', (
         { repairs: [{ id: 4, customer: 'نسخة قديمة' }, { id: 5, customer: 'جديد' }], stock: [], sales: [] }
     );
     assert.deepEqual(merged.repairs.map((repair) => repair.customer), ['محلي', 'جديد']);
+});
+
+test('backup merge retains legacy repairs without IDs from both local and imported databases', () => {
+    const merged = business.mergeDatabase(
+        { repairs: [{ receiptNo: 'OLD-LOCAL', customer: 'محلي', price: 500 }], stock: [], sales: [] },
+        { repairs: [{ receiptNo: 'OLD-IMPORT', customer: 'مستورد', price: 700 }], stock: [], sales: [] }
+    );
+    assert.deepEqual(merged.repairs.map((repair) => repair.receiptNo), ['OLD-LOCAL', 'OLD-IMPORT']);
+    assert.notEqual(merged.repairs[0].id, merged.repairs[1].id);
 });
 
 test('portable backup restores all collections and settings while retaining device-only records', () => {
@@ -89,7 +99,7 @@ test('repair receipt keeps Arabic customer and issue text as raster input', () =
     const rows = business.repairReceiptRows({
         receiptNo: 'REP-00007', customer: 'محمد بن أحمد', phone: '0550000000',
         device: 'هاتف عربي', deviceCode: 'IMEI-123', fault: 'تغيير الشاشة',
-        inDate: '2026-03-02', outDate: '2026-03-04', fee: 2500, advance: 500,
+        inDate: '2026-03-02', outDate: '2026-03-04', price: 2500, fee: 2500, advance: 500,
         parts: [{ name: 'شاشة', price: 1000 }]
     }, 'دج');
     assert.ok(rows.some((row) => row.text.includes('محمد بن أحمد')));
@@ -117,6 +127,7 @@ test('repair revenue less linked part cost produces the correct net repair profi
     const repair = business.normalizeDatabase({
         repairs: [{
             id: 14, fee: 0, price: 3500, advance: 1000,
+            status: 'تم التصليح', completionDate: '2026-04-01',
             parts: [{ stockId: 5, name: 'Screen', qty: 1, unitCost: 1750, unitPrice: 3500 }]
         }], stock: [], sales: []
     }).repairs[0];
@@ -128,6 +139,127 @@ test('repair revenue less linked part cost produces the correct net repair profi
     assert.equal(summary.sparePartCost, 1750);
     assert.equal(summary.repairProfit, 1750);
     assert.equal(summary.totalProfit, 1750);
+});
+
+test('the recorded repair price is the complete customer charge, not labor plus parts', () => {
+    const totals = business.repairTotals({
+        price: 3500, fee: 3500, advance: 500,
+        parts: [{ name: 'Screen', qty: 1, unitPrice: 3000, unitCost: 1750 }]
+    });
+    assert.equal(totals.total, 3500);
+    assert.equal(totals.partsCost, 1750);
+    assert.equal(totals.repairProfit, 1750);
+    assert.equal(totals.remaining, 3000);
+});
+
+test('pending repairs retain financial data but are excluded from realized reports', () => {
+    const db = business.normalizeDatabase({
+        repairs: [
+            { id: 1, status: 'قيد الانتظار', inDate: '2026-03-01', price: 3500, advance: 500,
+                parts: [{ name: 'Screen', qty: 1, unitCost: 1750 }] },
+            { id: 2, status: 'قيد التصليح', inDate: '2026-03-02', price: 2000,
+                parts: [{ name: 'Battery', qty: 1, unitCost: 600 }] }
+        ], stock: [], sales: [], expenses: []
+    });
+    const totals = business.profitSummary(db, '2026-03-01', '2026-03-31');
+    assert.equal(business.repairTotals(db.repairs[0]).total, 3500);
+    assert.equal(business.repairTotals(db.repairs[0]).partsCost, 1750);
+    assert.equal(totals.repairRevenue, 0);
+    assert.equal(totals.sparePartCost, 0);
+    assert.equal(totals.repairProfit, 0);
+});
+
+test('inventory use stores purchase-cost snapshots that survive later stock price changes', () => {
+    const db = business.normalizeDatabase({
+        repairs: [{ id: 4, status: 'تم التصليح', completionDate: '2026-03-10',
+            price: 3500, parts: [{ stockId: 7, name: 'Screen', qty: 1, unitCost: 1750 }] }],
+        stock: [{ id: 7, name: 'Screen', qty: 3, buy: 1750 }], sales: [], expenses: []
+    });
+    business.consumeInventoryParts(db.stock, db.repairs[0].parts);
+    db.stock[0].buy = 2700;
+    assert.equal(db.stock[0].qty, 2);
+    assert.equal(business.repairTotals(db.repairs[0]).partsCost, 1750);
+    assert.equal(business.profitSummary(db).repairProfit, 1750);
+});
+
+test('completion records status and date once; reopening a repair has no financial side effects', () => {
+    const db = business.normalizeDatabase({
+        repairs: [{ id: 12, status: 'قيد الانتظار', inDate: '2026-05-01', price: 3500,
+            advance: 1000, parts: [{ name: 'Screen', qty: 1, unitCost: 1750 }] }],
+        stock: [], sales: [], expenses: []
+    });
+    const repair = business.findRepair(db, 12);
+    assert.equal(business.completeRepair(repair, '2026-05-03'), true);
+    assert.equal(repair.status, 'تم التصليح');
+    assert.equal(repair.completionDate, '2026-05-03');
+    assert.equal(business.completeRepair(repair, '2026-05-04'), false);
+    const first = business.profitSummary(db, '2026-05-01', '2026-05-31');
+    business.findRepair(db, 12);
+    business.findRepair(db, 12);
+    const second = business.profitSummary(db, '2026-05-01', '2026-05-31');
+    assert.deepEqual(second, first);
+    assert.equal(second.repairRevenue, 3500);
+    assert.equal(second.sparePartCost, 1750);
+    assert.equal(second.repairProfit, 1750);
+});
+
+test('monthly report period includes completed repair by completion date and required capital costs', () => {
+    const db = business.normalizeDatabase({
+        repairs: [
+            { id: 1, status: 'تم التصليح', inDate: '2026-02-28', completionDate: '2026-03-01',
+                price: 3500, advance: 2000, parts: [{ name: 'Screen', qty: 1, unitCost: 1750 }] },
+            { id: 2, status: 'قيد التصليح', inDate: '2026-03-01', price: 900,
+                parts: [{ name: 'Battery', qty: 1, unitCost: 200 }] }
+        ], stock: [], sales: [], expenses: []
+    });
+    const range = business.periodBounds('month', '2026-03');
+    const report = business.profitSummary(db, range.from, range.to);
+    assert.deepEqual(range, { from: '2026-03-01', to: '2026-03-31' });
+    assert.equal(report.repairRevenue, 3500);
+    assert.equal(report.sparePartCost, 1750);
+    assert.equal(report.repairProfit, 1750);
+});
+
+test('yearly reports aggregate completed repairs across months, excluding pending repairs', () => {
+    const db = business.normalizeDatabase({
+        repairs: [
+            { id: 1, status: 'تم التصليح', completionDate: '2026-01-15', price: 3500,
+                parts: [{ name: 'Screen', qty: 1, unitCost: 1750 }] },
+            { id: 2, status: 'تم التسليم', deliveredDate: '2026-12-20', price: 1200,
+                parts: [{ name: 'Battery', qty: 1, unitCost: 300 }] },
+            { id: 3, status: 'قيد الانتظار', inDate: '2026-12-21', price: 900,
+                parts: [{ name: 'Case', qty: 1, unitCost: 100 }] }
+        ], stock: [], sales: [
+            { date: '2026-02-01', price: 500, buy: 200, qty: 2 },
+            { date: '2025-12-31', price: 900, buy: 500, qty: 1 }
+        ], expenses: []
+    });
+    const range = business.periodBounds('year', '2026');
+    const report = business.profitSummary(db, range.from, range.to);
+    assert.deepEqual(range, { from: '2026-01-01', to: '2026-12-31' });
+    assert.equal(report.repairRevenue, 4700);
+    assert.equal(report.sparePartCost, 2050);
+    assert.equal(report.repairProfit, 2650);
+    assert.equal(report.salesRevenue, 1000);
+    assert.equal(report.salesCost, 400);
+    assert.equal(report.salesProfit, 600);
+    assert.equal(report.totalProfit, 3250);
+});
+
+test('sales revenue, capital cost, and profit stay separate from repair totals', () => {
+    const db = business.normalizeDatabase({
+        repairs: [{ id: 1, status: 'تم التصليح', completionDate: '2026-06-02',
+            price: 3500, parts: [{ name: 'Screen', qty: 1, unitCost: 1750 }] }],
+        sales: [{ date: '2026-06-02', price: 900, buy: 400, qty: 2 }],
+        stock: [], expenses: []
+    });
+    const report = business.profitSummary(db, '2026-06-01', '2026-06-30');
+    assert.equal(report.repairProfit, 1750);
+    assert.equal(report.sparePartCost, 1750);
+    assert.equal(report.salesRevenue, 1800);
+    assert.equal(report.salesCost, 800);
+    assert.equal(report.salesProfit, 1000);
+    assert.equal(report.totalProfit, 2750);
 });
 
 test('repair part use deducts linked inventory quantities and cancellation restores them', () => {
@@ -149,7 +281,8 @@ test('repair part use deducts linked inventory quantities and cancellation resto
 
 test('repair advance is not added to repair revenue a second time in period reports', () => {
     const summary = business.profitSummary({
-        repairs: [{ inDate: '2026-04-04', fee: 3500, price: 3500, advance: 2000, parts: [] }],
+        repairs: [{ id: 1, inDate: '2026-04-04', completionDate: '2026-04-05',
+            status: 'تم التصليح', fee: 3500, price: 3500, advance: 2000, parts: [] }],
         sales: [], expenses: []
     }, '2026-04-01', '2026-04-30');
     assert.equal(summary.repairRevenue, 3500);
@@ -176,6 +309,18 @@ test('legacy repairs receive new charge fields without changing their IDs or pri
     assert.deepEqual(db.repairs[0].parts, []);
 });
 
+test('legacy repairs without IDs receive distinct lookup keys without changing receipt numbers', () => {
+    const db = business.normalizeDatabase({
+        repairs: [
+            { receiptNo: 'OLD-001', customer: 'ليلى', price: 1200 },
+            { receiptNo: 'OLD-002', customer: 'سامي', price: 800 }
+        ], stock: [], sales: []
+    });
+    assert.notEqual(db.repairs[0].id, db.repairs[1].id);
+    assert.equal(business.findRepair(db, db.repairs[0].id).receiptNo, 'OLD-001');
+    assert.equal(business.findRepair(db, db.repairs[1].id).receiptNo, 'OLD-002');
+});
+
 test('language preference switches both interface language and layout direction', () => {
     const english = business.setLanguagePreference({ paperSize: '80' }, 'en');
     assert.equal(english.language, 'en');
@@ -198,26 +343,53 @@ test('English receipt labels coexist with unchanged Arabic customer-entered data
     assert.ok(rows.some((row) => row.text.endsWith('DZD')));
 });
 
-test('repair labels retain receipt number, customer, phone, and device in both languages', () => {
+test('repair labels contain exactly the four required fields in both languages', () => {
     const repair = {
         receiptNo: 'REP-00009', customer: 'ليلى بوعلام', phone: '0551234567',
-        device: 'Samsung A12', fault: 'تغيير الشاشة', fee: 3000,
+        device: 'Samsung A12', deviceCode: 'IMEI-123', fault: 'تغيير الشاشة', price: 3500,
         parts: [{ name: 'شاشة', qty: 1, unitCost: 500, unitPrice: 500 }]
     };
     const arabicRows = business.repairLabelRows(repair, 'ar');
     const englishRows = business.repairLabelRows(repair, 'en');
-    assert.ok(arabicRows[0].includes('REP-00009'));
-    assert.ok(englishRows[0].includes('REP-00009'));
     assert.equal(arabicRows.length, 4);
     assert.equal(englishRows.length, 4);
-    assert.ok(arabicRows.some((row) => row.includes('ليلى بوعلام')));
-    assert.ok(englishRows.some((row) => row.includes('ليلى بوعلام')));
-    assert.ok(arabicRows.some((row) => row.includes('تغيير الشاشة')));
-    assert.ok(englishRows.some((row) => row.includes('تغيير الشاشة')));
-    assert.ok(arabicRows.some((row) => row.includes('3500')));
+    assert.deepEqual(englishRows, [
+        'Receipt: REP-00009', 'Customer: ليلى بوعلام',
+        'Fault: تغيير الشاشة', 'Total: 3500 DA'
+    ]);
+    assert.ok(arabicRows[0].includes('REP-00009'));
+    assert.ok(arabicRows[1].includes('ليلى بوعلام'));
+    assert.ok(arabicRows[2].includes('تغيير الشاشة'));
+    assert.ok(arabicRows[3].includes('3500'));
     assert.ok(englishRows.some((row) => row === 'Total: 3500 DA'));
-    assert.ok(!englishRows.join(' ').includes('0551234567'));
-    assert.ok(!englishRows.join(' ').includes('Samsung A12'));
+    for (const forbidden of ['0551234567', 'Samsung A12', 'IMEI-123', '2026', 'QR', 'Barcode']) {
+        assert.ok(!arabicRows.join(' ').includes(forbidden));
+        assert.ok(!englishRows.join(' ').includes(forbidden));
+    }
+});
+
+test('label layout uses bold adaptive font and keeps every row inside label boundaries', () => {
+    const rows = [
+        { text: 'Receipt: REP-00009', bold: true },
+        { text: 'Customer: ليلى بوعلام', bold: true },
+        { text: 'Fault: شاشة مكسورة وتحتاج إلى استبدال سريع', bold: true },
+        { text: 'Total: 3500 DA', bold: true }
+    ];
+    const measure = (text, fontSize) => Array.from(text).length * fontSize * 0.55;
+    const layout = business.fitLabelLayout(rows, 384, 320, measure);
+    assert.equal(layout.rows.length, 4);
+    assert.ok(layout.rows.every((row) => row.bold && row.fontSize >= 20));
+    for (const row of layout.rows) {
+        assert.ok(row.x >= layout.marginX);
+        assert.ok(row.x + row.width <= layout.width - layout.marginX);
+        assert.ok(row.y >= layout.marginY);
+        assert.ok(row.y + row.height <= layout.height - layout.marginY);
+        assert.ok(row.lines.every((line) => measure(line, row.fontSize) <= row.width));
+    }
+    const small = business.fitLabelLayout(rows, 240, 120, measure);
+    assert.ok(small.rows.every((row) => row.fontSize < layout.rows[0].fontSize));
+    assert.ok(small.rows.every((row) => row.y + row.height <= 120 - small.marginY));
+    assert.throws(() => business.fitLabelLayout(rows, 20, 10, measure), RangeError);
 });
 
 test('customer search finds by receipt and includes the customer’s complete repair history', () => {
@@ -235,17 +407,97 @@ test('customer search finds by receipt and includes the customer’s complete re
         ['REP-00001', 'REP-00002']);
 });
 
-test('navigation stack returns from repair details and tabs to the previous screen', () => {
-    const state = business.createNavigationState('home');
-    business.navigate(state, 'parties');
+test('directory search matches partial Arabic and English customer names without duplicate profiles', () => {
+    const db = business.normalizeDatabase({
+        customers: [{ id: 2, name: 'Layla Boualam', phone: '0551000000' }],
+        repairs: [
+            { id: 1, customerId: 2, customer: 'Layla Boualam', phone: '0551000000', receiptNo: 'REP-00001' },
+            { id: 2, customerId: 2, customer: 'Layla Boualam', phone: '0551000000', receiptNo: 'REP-00002' }
+        ], stock: [], sales: []
+    });
+    const english = business.searchCustomerDirectory(db, 'lay');
+    const arabicDb = business.normalizeDatabase({
+        customers: [{ id: 3, name: 'ليلى بوعلام', phone: '٠٥٥١٠٠٠٠٠٠' }],
+        repairs: [{ id: 3, customerId: 3, customer: 'ليلى بوعلام', phone: '٠٥٥١٠٠٠٠٠٠', receiptNo: 'REP-00003' }],
+        stock: [], sales: []
+    });
+    assert.equal(english.customers.length, 1);
+    assert.equal(english.customers[0].repairs.length, 2);
+    assert.equal(business.searchCustomerDirectory(arabicDb, 'بوع').customers.length, 1);
+});
+
+test('phone search normalizes Arabic digits and receipt search returns the exact record', () => {
+    const db = business.normalizeDatabase({
+        customers: [
+            { id: 8, name: 'Nadia', phone: '0551234567' },
+            { id: 10, name: 'Other', phone: '00008' }
+        ],
+        repairs: [
+            { id: 8, customerId: 8, customer: 'Nadia', phone: '0551234567', receiptNo: 'REP-00008' },
+            { id: 9, customerId: 8, customer: 'Nadia', phone: '0551234567', receiptNo: 'REP-00080' },
+            { id: 10, customerId: 10, customer: 'Other', phone: '00008', receiptNo: 'REP-00010' }
+        ], stock: [], sales: []
+    });
+    assert.deepEqual(business.searchCustomerDirectory(db, '٥٥١٢٣').customers[0].repairs
+        .map((repair) => repair.receiptNo), ['REP-00008', 'REP-00080']);
+    assert.deepEqual(business.searchCustomerDirectory(db, 'REP-00008').repairs
+        .map((repair) => repair.receiptNo), ['REP-00008']);
+    assert.deepEqual(business.searchCustomerDirectory(db, 'REP-00008').customers
+        .map((customer) => customer.name), ['Nadia']);
+});
+
+test('customer profile includes all linked repairs and legacy records without customer IDs', () => {
+    const db = business.normalizeDatabase({
+        customers: [{ id: 4, name: 'Samira', phone: '0553000000' }],
+        repairs: [
+            { id: 1, customerId: 4, customer: 'Samira', phone: '0553000000', receiptNo: 'REP-00001',
+                device: 'A12', deviceCode: 'IMEI-A', fault: 'Screen', inDate: '2026-01-01',
+                outDate: '2026-01-03', status: 'تم التصليح', completionDate: '2026-01-02',
+                price: 3500, advance: 500 },
+            { id: 2, customer: 'Samira', phone: '0553000000', receiptNo: 'REP-00002',
+                device: 'iPhone', fault: 'Battery', inDate: '2026-02-01', price: 1200 }
+        ], stock: [], sales: []
+    });
+    const result = business.searchCustomerDirectory(db, 'Samira');
+    assert.equal(result.customers.length, 1);
+    const profile = business.customerProfile(db, result.customers[0].key);
+    assert.equal(profile.repairs.length, 2);
+    assert.deepEqual(profile.repairs.map((repair) => repair.receiptNo), ['REP-00001', 'REP-00002']);
+    assert.equal(profile.repairs[0].deviceCode, 'IMEI-A');
+    assert.equal(profile.repairs[0].completionDate, '2026-01-02');
+    assert.equal(business.repairTotals(profile.repairs[0]).remaining, 3000);
+});
+
+test('repair details bind multiple records and history navigation can open each in turn', () => {
+    const db = business.normalizeDatabase({
+        repairs: [
+            { id: 5, receiptNo: 'REP-00005', customer: 'ليلى', device: 'A12', fault: 'شاشة' },
+            { id: 6, receiptNo: 'REP-00006', customer: 'سامي', device: 'iPhone', fault: 'بطارية' }
+        ], stock: [], sales: []
+    });
+    const state = business.createNavigationState('repairs');
     business.navigate(state, { page: 'repairs', screen: 'repairDetails', repairId: 5 });
+    assert.equal(business.findRepair(db, state.at(-1).repairId).receiptNo, 'REP-00005');
     assert.equal(business.navigateBack(state), true);
-    assert.deepEqual(state[state.length - 1], { page: 'parties', screen: 'page' });
+    assert.deepEqual(state.at(-1), { page: 'repairs', screen: 'page' });
+    business.navigate(state, { page: 'repairs', screen: 'repairDetails', repairId: 6 });
+    assert.equal(business.findRepair(db, state.at(-1).repairId).receiptNo, 'REP-00006');
     assert.equal(business.navigateBack(state), true);
-    assert.deepEqual(state[state.length - 1], { page: 'home', screen: 'page' });
+    assert.deepEqual(state.at(-1), { page: 'repairs', screen: 'page' });
     assert.equal(business.navigateBack(state), false);
 });
 
+test('navigation distinguishes customer profiles and returns to the previous profile or tab', () => {
+    const state = business.createNavigationState('home');
+    business.navigate(state, { page: 'parties', screen: 'customerProfile', customerKey: 'customer-id:1' });
+    business.navigate(state, { page: 'parties', screen: 'customerProfile', customerKey: 'customer-id:2' });
+    assert.equal(state.length, 3);
+    assert.equal(state.at(-1).customerKey, 'customer-id:2');
+    assert.equal(business.navigateBack(state), true);
+    assert.equal(state.at(-1).customerKey, 'customer-id:1');
+    assert.equal(business.navigateBack(state), true);
+    assert.deepEqual(state.at(-1), { page: 'home', screen: 'page' });
+});
 test('printer preferences keep protocols and separate printer addresses locally', () => {
     const settings = business.normalizeSettings({
         language: 'en', receiptProtocol: 'escpos', labelProtocol: 'tspl',

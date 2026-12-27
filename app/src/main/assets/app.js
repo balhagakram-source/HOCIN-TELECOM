@@ -23,9 +23,12 @@
         'تاريخ الاستلام': 'Received date', 'موعد التسليم المتوقع': 'Expected delivery date', 'تاريخ التسليم المتوقع': 'Expected delivery date',
         'التسليم المتوقع: ': 'Expected delivery: ', 'رقم الوصل': 'Receipt number',
         'الحالة': 'Status', 'قيد الانتظار': 'Waiting', 'قيد التصليح': 'In repair', 'تم التصليح': 'Repaired',
+        'الهاتف في الانتظار': 'Waiting for phone', 'إتمام التصليح': 'Mark as repaired',
+        'تاريخ إتمام التصليح': 'Completion date',
         'تم التسليم': 'Delivered', 'غير قابل للتصليح': 'Unrepairable',         'ملاحظات': 'Notes',
         'التالي: التكاليف': 'Next: charges', 'السابق': 'Back', 'التالي: قطع الغيار': 'Next: spare parts',
         'أجرة التصليح (دج)': 'Repair fee (DZD)', 'سعر التصليح (دج)': 'Repair fee (DZD)',
+        'إجمالي السعر للزبون (يشمل التركيب والقطع) (دج)': 'Total customer price (parts and installation included) (DZD)',
         'التسبيق (دج)': 'Advance payment (DZD)', 'التسبيق': 'Advance payment',
         'المتبقي': 'Balance due', 'اسم قطعة الغيار': 'Spare part name', 'سعر القطعة (دج)': 'Part price (DZD)',
         'إضافة القطعة': 'Add part', 'إجمالي القطع:': 'Parts total:', 'الإجمالي مع الأجرة:': 'Total with fee:',
@@ -42,6 +45,27 @@
         'أدخل اسم الزبون أو هاتفه أو رقم الوصل': 'Enter customer name, phone, or receipt number',
         'إيرادات التصليحات': 'Repair revenue', 'رأس مال قطع الغيار': 'Spare-part capital cost',
         'صافي ربح التصليحات': 'Net repair profit', 'إجمالي صافي الربح': 'Total net profit',
+        'الفترة': 'Period', 'شهري': 'Monthly', 'سنوي': 'Yearly', 'الشهر': 'Month',
+        'السنة': 'Year', 'إيرادات المبيعات': 'Sales revenue', 'تكلفة المنتجات المباعة': 'Cost of goods sold',
+        'اختر فترة صالحة': 'Select a valid reporting period',
+        'تكلفة القطع:': 'Part cost:',
+        'تفاصيل التصليح غير متاحة': 'Repair details are unavailable',
+        'ابحث برقم الوصل أو اسم الزبون أو رقم الهاتف': 'Search by receipt number, customer name, or phone',
+        'بحث برقم الوصل أو اسم الزبون أو الهاتف': 'Search by receipt number, customer name, or phone',
+        'نتائج البحث': 'Search results', 'الزبائن المطابقون': 'Matching customers',
+        'التصليحات المطابقة': 'Matching repairs', 'عرض ملف الزبون': 'Open customer profile',
+        'فتح تفاصيل التصليح': 'Open repair details', 'ملف الزبون': 'Customer profile',
+        'سجل التصليحات الكامل': 'Complete repair history', 'عدد التصليحات: ': 'Repairs: ',
+        'لا توجد تصليحات لهذا الزبون': 'No repairs for this customer',
+        'الزبون غير موجود': 'Customer not found', 'إجمالي السعر': 'Total price',
+        'تاريخ إتمام التصليح': 'Completion date', 'تاريخ التسليم': 'Delivery date',
+        'يمكنك استخدام شريط البحث أعلى الشاشة من أي تبويب.': 'Use the search bar at the top from any tab.',
+        'تشمل الإيرادات والتكاليف التصليحات المكتملة فقط، حسب تاريخ إتمام التصليح. لا تُضاف التسبيقات مرة ثانية. ربح التصليح = إجمالي السعر المسجل للزبون − تكلفة قطع الغيار. الربح الصافي الكلي = صافي ربح التصليحات المكتملة + صافي ربح المبيعات.':
+            'Revenue and costs include completed repairs only, grouped by completion date. Advances are not counted again. Repair profit = total customer price − spare-part cost. Total net profit = completed repair profit + sales profit.',
+        'الملصق أصغر من أن يستوعب النص كاملاً؛ زِد ارتفاعه من إعدادات الطابعة':
+            'The label is too small to fit all text; increase its height in printer settings.',
+        'إجمالي السعر المسجل:': 'Recorded total price:',
+        'تكلفة قطع الغيار:': 'Spare-part cost:',
         'إجمالي سعر الزبون': 'Customer total price', 'تكلفة قطع الغيار': 'Spare-part cost',
         'صافي ربح التصليح': 'Net repair profit', 'التكلفة': 'Cost', 'المتوفر': 'Available',
         'اختر قطعة من المخزون': 'Select an inventory part',
@@ -98,6 +122,7 @@
         'اختر منتجاً': 'Select a product', 'بيع نقدي / بدون زبون': 'Cash sale / no customer',
         'بدون مورد': 'No supplier', 'اختر الطرف': 'Select a party', 'العربية': 'Arabic',
         'تأكيد التسليم؟': 'Mark this repair as delivered?',
+        'تأكيد إتمام التصليح؟': 'Mark this repair as repaired?',
         'أدخل اسم الزبون ونوع الهاتف': 'Enter the customer name and device model',
         'أدخل نوع الهاتف ووصف العطل': 'Enter the device model and fault description',
         'لم تتم إضافة قطع': 'No spare parts added',
@@ -155,7 +180,7 @@
         const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
         let node;
         while ((node = walker.nextNode())) {
-            if (node.parentElement.closest('script,style')) continue;
+            if (node.parentElement.closest('script,style,[data-preserve-text]')) continue;
             if (node.parentElement.id === 'today') continue;
             if (node.__sourceArabic === undefined) node.__sourceArabic = node.nodeValue;
             node.nodeValue = translate(node.__sourceArabic, settings.language);
@@ -164,6 +189,13 @@
             if (input.__sourceArabicPlaceholder === undefined) input.__sourceArabicPlaceholder = input.placeholder;
             input.placeholder = translate(input.__sourceArabicPlaceholder, settings.language);
         });
+        const globalSearch = $('globalSearch');
+        if (globalSearch) {
+            if (globalSearch.__sourceArabicLabel === undefined) {
+                globalSearch.__sourceArabicLabel = globalSearch.getAttribute('aria-label') || '';
+            }
+            globalSearch.setAttribute('aria-label', translate(globalSearch.__sourceArabicLabel, settings.language));
+        }
         const config = HocinBusiness.languageConfig(settings.language);
         document.documentElement.lang = config.language;
         document.documentElement.dir = config.direction;
@@ -223,6 +255,9 @@
         return String(value == null ? '' : value).replace(/[&<>"']/g, (c) =>
             ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
     }
+    function encodedArg(value) {
+        return encodeURIComponent(String(value)).replace(/'/g, '%27');
+    }
     function money(value) {
         return HocinBusiness.amount(value).toLocaleString('fr-FR') + (settings.language === 'en' ? ' DZD' : ' دج');
     }
@@ -275,8 +310,12 @@
         $('repairEditor').classList.toggle('hidden', showDetails);
         $('repairHistory').classList.toggle('hidden', showDetails);
         $('repairDetails').classList.toggle('hidden', !showDetails);
+        const showCustomerProfile = destination.screen === 'customerProfile';
+        $('partyManager').classList.toggle('hidden', showCustomerProfile);
+        $('customerProfile').classList.toggle('hidden', !showCustomerProfile);
         selectedRepairId = showDetails ? destination.repairId : null;
         if (showDetails) renderRepairDetails(destination.repairId);
+        if (showCustomerProfile) renderCustomerProfile(destination.customerKey);
     }
 
     window.HocinHandleBack = function () {
@@ -312,23 +351,17 @@
     window.addRepairPart = function () {
         const product = item($('rPartProduct').value, db.stock);
         const qty = Math.floor(HocinBusiness.amount($('rPartQty').value));
-        const unitPrice = HocinBusiness.amount($('rPartPrice').value);
-        if (!product || qty < 1 || unitPrice < 0) return notify('أدخل اسم المنتج');
+        if (!product || qty < 1) return notify('أدخل اسم المنتج');
         const reserved = repairPartsDraft
             .filter((part) => String(part.stockId) === String(product.id))
             .reduce((sum, part) => sum + part.qty, 0);
         if (reserved + qty > HocinBusiness.amount(product.qty)) return notify('تحقق من المنتج والكمية المتوفرة');
         repairPartsDraft.push({
             stockId: product.id, name: product.name, qty,
-            unitCost: HocinBusiness.amount(product.buy), unitPrice
+            unitCost: HocinBusiness.amount(product.buy), unitPrice: 0
         });
         $('rPartQty').value = '1';
-        $('rPartPrice').value = product.sell;
         renderRepairDraftParts();
-    };
-    window.selectRepairPartProduct = function () {
-        const product = item($('rPartProduct').value, db.stock);
-        if (product) $('rPartPrice').value = HocinBusiness.amount(product.sell);
     };
     window.removeRepairPart = function (index) {
         repairPartsDraft.splice(index, 1);
@@ -336,16 +369,17 @@
     };
     function renderRepairDraftParts() {
         $('repairParts').innerHTML = repairPartsDraft.map((part, index) =>
-            `<div class="part-row"><span>${esc(part.name)} × ${esc(part.qty)} · ${money(part.unitPrice * part.qty)} (${translate('التكلفة', settings.language)} ${money(part.unitCost * part.qty)})</span><button class="btn small danger" onclick="removeRepairPart(${index})">حذف</button></div>`
+            `<div class="part-row"><span>${esc(part.name)} × ${esc(part.qty)} · ${translate('التكلفة', settings.language)} ${money(part.unitCost * part.qty)}</span><button class="btn small danger" onclick="removeRepairPart(${index})">حذف</button></div>`
         ).join('') || '<div class="empty">لم تتم إضافة قطع</div>';
         updateRepairTotals();
     }
     window.updateRepairTotals = function () {
         const totals = HocinBusiness.repairTotals({
-            fee: $('rPrice').value, advance: $('rAdvance').value, parts: repairPartsDraft
+            fee: $('rPrice').value, totalPrice: $('rPrice').value,
+            advance: $('rAdvance').value, parts: repairPartsDraft
         });
-        if ($('rRemaining')) $('rRemaining').textContent = money(Math.max(0, totals.fee - totals.advance));
-        if ($('rPartsTotal')) $('rPartsTotal').textContent = money(totals.partsTotal);
+        if ($('rRemaining')) $('rRemaining').textContent = money(totals.remaining);
+        if ($('rPartsTotal')) $('rPartsTotal').textContent = money(totals.partsCost);
         if ($('rGrandTotal')) $('rGrandTotal').textContent = money(totals.total);
         if ($('rFinalBalance')) $('rFinalBalance').textContent = money(totals.remaining);
         return totals;
@@ -377,11 +411,13 @@
             customerId, customer: customerName, phone, device: $('rDevice').value.trim(),
             deviceCode: $('rDeviceCode').value.trim(),
             fault: $('rFault').value.trim(), status: $('rStatus').value,
-            price: totals.total, fee: totals.fee, advance: totals.advance, balance: totals.remaining,
+            price: totals.total, totalPrice: totals.total, fee: totals.total,
+            advance: totals.advance, balance: totals.remaining,
             parts: repairPartsDraft.map((part) => ({ ...part })),
             inDate: $('rIn').value || today, outDate: $('rOut').value,
             notes: $('rNotes').value.trim()
         };
+        if (HocinBusiness.isRepairCompleted(record)) record.completionDate = today;
         db.repairs.unshift(record);
         repairPartsDraft = [];
         ['rCustomer', 'rPhone', 'rDevice', 'rDeviceCode', 'rFault', 'rNotes'].forEach((id) => $(id).value = '');
@@ -518,21 +554,35 @@
     }
     function drawRaster(rows, protocol, label) {
         const actualProtocol = protocol === 'auto' ? 'escpos' : protocol;
-        const width = paperWidth(actualProtocol), rowHeight = label ? 34 : 31;
-        const height = label
-            ? Math.max(rows.length * rowHeight + 12, Math.round(settings.customHeightMm * 8))
-            : rows.length * rowHeight + 16;
+        const width = paperWidth(actualProtocol);
+        const height = label ? Math.round(settings.customHeightMm * 8) : rows.length * 31 + 16;
         const canvas = document.createElement('canvas');
         canvas.width = width; canvas.height = height;
         const ctx = canvas.getContext('2d');
         ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, width, height);
         ctx.fillStyle = '#000'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        const fittedRowHeight = label ? Math.min(rowHeight, (height - 8) / rows.length) : rowHeight;
-        rows.forEach((row, index) => {
-            ctx.font = `${row.bold ? 'bold ' : ''}${label ? 18 : 19}px Arial, Tahoma, sans-serif`;
-            ctx.direction = row.direction || (settings.language === 'ar' ? 'rtl' : 'ltr');
-            ctx.fillText(row.text, width / 2, 4 + index * fittedRowHeight + fittedRowHeight / 2, width - 12);
-        });
+        if (label) {
+            const layout = HocinBusiness.fitLabelLayout(rows, width, height, (text, fontSize) => {
+                ctx.font = `bold ${fontSize}px Arial, Tahoma, sans-serif`;
+                return ctx.measureText(text).width;
+            });
+            layout.rows.forEach((row) => {
+                ctx.font = `bold ${row.fontSize}px Arial, Tahoma, sans-serif`;
+                ctx.direction = row.direction === 'auto'
+                    ? (/[\u0600-\u06ff]/.test(row.text) ? 'rtl' : 'ltr')
+                    : row.direction;
+                row.lines.forEach((line, lineIndex) => {
+                    ctx.fillText(line, width / 2,
+                        row.y + (lineIndex + 0.5) * (row.height / row.lines.length), row.width);
+                });
+            });
+        } else {
+            rows.forEach((row, index) => {
+                ctx.font = `${row.bold ? 'bold ' : ''}19px Arial, Tahoma, sans-serif`;
+                ctx.direction = row.direction || (settings.language === 'ar' ? 'rtl' : 'ltr');
+                ctx.fillText(row.text, width / 2, 8 + index * 31 + 15, width - 12);
+            });
+        }
         const pixels = ctx.getImageData(0, 0, width, height);
         const paperWidthMm = settings.paperSize === 'custom' ? settings.customWidthMm : Number(settings.paperSize);
         const raster = HocinBusiness.labelProtocolBytes(actualProtocol, width, height, pixels.data, paperWidthMm);
@@ -550,15 +600,18 @@
         return AndroidPrinter.printRaw(address, payload);
     }
     window.viewRepairDetails = function (id) {
-        if (!item(id, db.repairs)) return;
+        if (!HocinBusiness.findRepair(db, id)) {
+            HocinBusiness.navigate(navigationStack, { page: 'repairs', screen: 'repairDetails', repairId: id });
+            renderNavigation();
+            return;
+        }
         HocinBusiness.navigate(navigationStack, { page: 'repairs', screen: 'repairDetails', repairId: id });
         renderNavigation();
     };
     function renderRepairDetails(id) {
-        const repair = item(id, db.repairs);
+        const repair = HocinBusiness.findRepair(db, id);
         if (!repair) {
-            HocinBusiness.navigateBack(navigationStack);
-            renderNavigation();
+            showRepairNotFound();
             return;
         }
         const totals = HocinBusiness.repairTotals(repair);
@@ -570,31 +623,44 @@
             ${detailCell('رمز الجهاز / IMEI', repair.deviceCode || '-')}
             ${detailCell('وصف العطل', repair.fault)}
             ${detailCell('تاريخ الاستلام', repair.inDate || '-')}
-            ${detailCell('أجرة التصليح', money(totals.fee))}
+            ${detailCell('إجمالي سعر الزبون', money(totals.total))}
             ${detailCell('التسبيق', money(totals.advance))}
             ${detailCell('المتبقي', money(totals.remaining))}
-            ${detailCell('إجمالي سعر الزبون', money(totals.total))}
             ${detailCell('تكلفة قطع الغيار', money(totals.partsCost))}
-            ${detailCell('صافي ربح التصليح', money(totals.repairProfit))}
-            ${detailCell('الحالة', repair.status || 'قيد الانتظار')}
+            ${detailCell('الحالة', translate(repair.status || 'قيد الانتظار', settings.language))}
+            ${HocinBusiness.isRepairCompleted(repair) ? detailCell('تاريخ إتمام التصليح', HocinBusiness.repairCompletionDate(repair) || '-') : ''}
             ${detailCell('موعد التسليم', repair.outDate || '-')}
-            ${detailCell('قطع الغيار', (repair.parts || []).map((p) => `${esc(p.name)} × ${esc(p.qty || 1)} (${money((p.unitPrice == null ? p.price : p.unitPrice) * (p.qty || 1))})`).join('، ') || '-')}
+            ${detailCell('قطع الغيار', (repair.parts || []).map((p) => `${esc(p.name)} × ${esc(p.qty || 1)} (${translate('التكلفة', settings.language)} ${money(HocinBusiness.amount(p.unitCost == null ? p.cost : p.unitCost) * (p.qty || 1))})`).join('، ') || '-')}
             ${detailCell('ملاحظات', repair.notes || '-')}
-        </div><div class="actions"><button class="btn primary" onclick="printRepair('${esc(repair.id)}')">طباعة الوصل</button><button class="btn" onclick="printDeviceLabel('${esc(repair.id)}')">طباعة ملصق الجهاز</button>${repair.status === 'تم التسليم' ? '' : `<button class="btn" onclick="markRepairDelivered('${esc(repair.id)}')">تأكيد التسليم</button>`}</div>`;
+        </div><div class="actions"><button class="btn primary" onclick="printRepair('${esc(repair.id)}')">طباعة الوصل</button><button class="btn" onclick="printDeviceLabel('${esc(repair.id)}')">طباعة ملصق الجهاز</button>${HocinBusiness.isRepairCompleted(repair) ? '' : `<button class="btn" onclick="markRepairRepaired('${esc(repair.id)}')">إتمام التصليح</button>`}${repair.status === 'تم التسليم' ? '' : `<button class="btn" onclick="markRepairDelivered('${esc(repair.id)}')">تأكيد التسليم</button>`}</div>`;
         localizeTree();
     };
+    function showRepairNotFound() {
+        $('repairDetailBody').innerHTML = `<div class="empty">${translate('تفاصيل التصليح غير متاحة', settings.language)}</div>`;
+        localizeTree();
+    }
     function detailCell(label, value) {
-        return `<div class="detail-cell"><span>${esc(label)}</span><b dir="auto">${esc(value == null ? '' : value)}</b></div>`;
+        return `<div class="detail-cell"><span>${esc(label)}</span><b dir="auto" data-preserve-text>${esc(value == null ? '' : value)}</b></div>`;
     }
     window.closeRepairDetails = function () {
         window.HocinHandleBack();
     };
     window.markRepairDelivered = function (id) {
-        const repair = item(id, db.repairs);
+        const repair = HocinBusiness.findRepair(db, id);
         if (!repair || !confirm(translate('تأكيد التسليم', settings.language) + '؟')) return;
-        repair.status = 'تم التسليم'; repair.deliveredDate = today;
+        repair.status = 'تم التسليم';
+        repair.deliveredDate = today;
+        if (!repair.completionDate) repair.completionDate = today;
         save();
-        window.viewRepairDetails(id);
+    };
+    window.markRepairRepaired = function (id) {
+        const repair = HocinBusiness.findRepair(db, id);
+        if (!repair) return;
+        if (HocinBusiness.completeRepair(repair, today)) save();
+    };
+    window.setRepairWaiting = function (id) {
+        const repair = HocinBusiness.findRepair(db, id);
+        if (HocinBusiness.setRepairWaiting(repair)) save();
     };
     window.printRepair = function (id) {
         const repair = item(id, db.repairs);
@@ -605,13 +671,19 @@
         showPrinterStatus(printerStatus(result, 'تم إرسال الوصل للطابعة'));
     };
     window.printDeviceLabel = function (id) {
-        const repair = item(id, db.repairs);
+        const repair = HocinBusiness.findRepair(db, id);
         if (!repair) return;
         const address = settings.labelPrinter || settings.receiptPrinter;
         const rows = HocinBusiness.repairLabelRows(repair, settings.language).map((text, index) => ({
-            text, bold: index === 0, direction: index === 0 ? 'ltr' : undefined
+            text, bold: true, direction: index === 0 ? 'ltr' : 'auto'
         }));
-        const result = printRaster(address, settings.labelProtocol, rows, true);
+        let result;
+        try {
+            result = printRaster(address, settings.labelProtocol, rows, true);
+        } catch (error) {
+            if (!(error instanceof RangeError)) throw error;
+            result = translate('الملصق أصغر من أن يستوعب النص كاملاً؛ زِد ارتفاعه من إعدادات الطابعة', settings.language);
+        }
         showPrinterStatus(printerStatus(result, 'تم إرسال الوصل للطابعة'));
     };
     window.testPrint = function () {
@@ -628,8 +700,8 @@
     window.testLabelPrint = function () {
         const rows = HocinBusiness.repairLabelRows({
             receiptNo: 'REP-00001', customer: 'محمد بن أحمد / Alex Smith',
-            phone: '0550000000', device: 'Samsung A12 / هاتف سامسونج'
-        }, settings.language).map((text, index) => ({ text, bold: index === 0, direction: index === 0 ? 'ltr' : undefined }));
+            fault: 'تغيير الشاشة / Screen replacement', fee: 3500
+        }, settings.language).map((text, index) => ({ text, bold: true, direction: index === 0 ? 'ltr' : 'auto' }));
         const result = printRaster(settings.labelPrinter || settings.receiptPrinter, settings.labelProtocol, rows, true);
         showPrinterStatus(printerStatus(result, 'تم إرسال الاختبار للطابعة'));
     };
@@ -666,7 +738,7 @@
 
     function renderRepairList() {
         entries($('repairList'), db.repairs.map((r) =>
-            `<div class="entry"><div class="row"><strong>${esc(r.receiptNo)} · ${esc(r.customer)} — ${esc(r.device)}</strong><span class="pill">${esc(r.status || 'قيد الانتظار')}</span></div><div class="muted">${esc(r.phone)} · ${esc(r.fault)} · ${money(HocinBusiness.repairTotals(r).total)} · المتبقي: ${money(HocinBusiness.repairTotals(r).remaining)}</div><div class="muted">تاريخ الاستلام: ${esc(r.inDate || '-')} · موعد التسليم المتوقع: ${esc(r.outDate || '-')}</div><div class="actions"><button class="btn small" onclick="viewRepairDetails('${esc(r.id)}')">عرض التفاصيل</button><button class="btn small" onclick="printRepair('${esc(r.id)}')">طباعة الوصل</button><button class="btn small" onclick="printDeviceLabel('${esc(r.id)}')">طباعة ملصق الجهاز</button><button class="btn small danger" onclick="removeRecord('repairs','${esc(r.id)}')">حذف</button></div></div>`
+            `<div class="entry"><div class="row"><strong>${esc(r.receiptNo)} · ${esc(r.customer)} — ${esc(r.device)}</strong><span class="pill">${esc(r.status || 'قيد الانتظار')}</span></div><div class="muted">${esc(r.phone)} · ${esc(r.fault)} · ${money(HocinBusiness.repairTotals(r).total)} · المتبقي: ${money(HocinBusiness.repairTotals(r).remaining)}</div><div class="muted">تاريخ الاستلام: ${esc(r.inDate || '-')} · موعد التسليم المتوقع: ${esc(r.outDate || '-')} ${HocinBusiness.isRepairCompleted(r) ? `· تاريخ إتمام التصليح: ${esc(HocinBusiness.repairCompletionDate(r) || '-')}` : ''}</div><div class="actions"><button class="btn small" onclick="viewRepairDetails('${esc(r.id)}')">عرض التفاصيل</button>${HocinBusiness.isRepairCompleted(r) ? '' : `<button class="btn small" onclick="setRepairWaiting('${esc(r.id)}')">الهاتف في الانتظار</button><button class="btn small primary" onclick="markRepairRepaired('${esc(r.id)}')">تم التصليح</button>`}<button class="btn small" onclick="printRepair('${esc(r.id)}')">طباعة الوصل</button><button class="btn small" onclick="printDeviceLabel('${esc(r.id)}')">طباعة ملصق الجهاز</button><button class="btn small danger" onclick="removeRecord('repairs','${esc(r.id)}')">حذف</button></div></div>`
         ).join(''), 'لا توجد تصليحات');
     }
     function renderRepairCustomerSelector() {
@@ -684,26 +756,54 @@
         }
     }
     window.searchCustomers = function (query) {
-        const matches = HocinBusiness.customerRepairHistory(db, query);
-        const grouped = new Map();
-        matches.forEach((repair) => {
-            const key = repair.customerId != null
-                ? String(repair.customerId)
-                : `${String(repair.customer || '').toLocaleLowerCase()}|${String(repair.phone || '')}`;
-            if (!grouped.has(key)) grouped.set(key, []);
-            grouped.get(key).push(repair);
-        });
-        const html = Array.from(grouped.values()).map((history) => {
-            const customer = history[0];
-            return `<div class="entry"><h3>${esc(customer.customer || '')} · ${esc(customer.phone || '-')}</h3>` +
-                history.map((repair) => {
-                    const totals = HocinBusiness.repairTotals(repair);
-                    return `<div class="detail-cell"><div class="row"><b>${esc(repair.receiptNo || '')} · ${esc(repair.inDate || '-')}</b><button class="btn small" onclick="viewRepairDetails('${esc(repair.id)}')">${translate('عرض التفاصيل', settings.language)}</button></div><div class="muted">${esc(repair.device || '-')} · ${esc(repair.fault || '-')} · ${money(totals.total)} · ${translate('موعد التسليم المتوقع', settings.language)}: ${esc(repair.outDate || repair.deliveredDate || '-')}</div></div>`;
-                }).join('') + '</div>';
+        const term = String(query || '').trim();
+        const globalInput = $('globalSearch');
+        if (document.activeElement !== globalInput) globalInput.value = term;
+        const resultBox = $('globalSearchResults');
+        if (!term) {
+            resultBox.innerHTML = '';
+            resultBox.classList.add('hidden');
+            return;
+        }
+        const result = HocinBusiness.searchCustomerDirectory(db, term);
+        const customersHtml = result.customers.map((customer) =>
+            `<div class="entry"><div class="row"><strong dir="auto" data-preserve-text>${esc(customer.name || translate('الزبون غير موجود', settings.language))}</strong><button class="btn small primary" onclick="openCustomerProfile('${encodedArg(customer.key)}')">عرض ملف الزبون</button></div><div class="muted"><span dir="auto" data-preserve-text>${esc(customer.phone || '-')}</span> · ${translate('عدد التصليحات: ')}${customer.repairs.length}</div></div>`
+        ).join('');
+        const repairsHtml = result.repairs.map((repair) => {
+            const profile = result.customers.find((customer) => customer.repairs.includes(repair));
+            const totals = HocinBusiness.repairTotals(repair);
+            return `<div class="entry"><div class="row"><strong dir="auto" data-preserve-text>${esc(repair.receiptNo || '')} · ${esc(repair.customer || '')}</strong><button class="btn small" onclick="viewRepairDetails('${esc(repair.id)}')">فتح تفاصيل التصليح</button></div><div class="muted"><span dir="auto" data-preserve-text>${esc(repair.device || '-')} · ${esc(repair.fault || '-')}</span> · ${money(totals.total)}${profile ? ` · <button class="btn small" onclick="openCustomerProfile('${encodedArg(profile.key)}')">عرض ملف الزبون</button>` : ''}</div></div>`;
         }).join('');
-        entries($('customerSearchResults'), html, query.trim() ? 'لا توجد نتائج' : 'أدخل اسم الزبون أو هاتفه أو رقم الوصل');
+        const html = `${customersHtml ? `<h3>${translate('الزبائن المطابقون')}</h3>${customersHtml}` : ''}${repairsHtml ? `<h3>${translate('التصليحات المطابقة')}</h3>${repairsHtml}` : ''}`;
+        resultBox.innerHTML = html || `<div class="empty">${translate('لا توجد نتائج')}</div>`;
+        resultBox.classList.remove('hidden');
         localizeTree();
     };
+    window.openCustomerProfile = function (key) {
+        HocinBusiness.navigate(navigationStack, {
+            page: 'parties', screen: 'customerProfile', customerKey: decodeURIComponent(key)
+        });
+        $('globalSearchResults').classList.add('hidden');
+        renderNavigation();
+    };
+    window.closeCustomerProfile = function () {
+        window.HocinHandleBack();
+    };
+    function renderCustomerProfile(key) {
+        const profile = HocinBusiness.customerProfile(db, key);
+        if (!profile) {
+            $('customerProfileBody').innerHTML = `<div class="empty">${translate('الزبون غير موجود')}</div>`;
+            localizeTree();
+            return;
+        }
+        const history = profile.repairs.map((repair) => {
+            const totals = HocinBusiness.repairTotals(repair);
+            const completion = repair.completionDate || repair.deliveredDate || '';
+            return `<div class="detail-cell customer-history-item"><div class="row"><strong data-preserve-text>${esc(repair.receiptNo || '')}</strong><button class="btn small primary" onclick="viewRepairDetails('${esc(repair.id)}')">فتح تفاصيل التصليح</button></div><div class="detail-grid"><div class="detail-cell"><span>${translate('نوع الهاتف')}</span><b data-preserve-text>${esc(repair.device || '-')}</b></div><div class="detail-cell"><span>${translate('رمز الجهاز / IMEI')}</span><b data-preserve-text>${esc(repair.deviceCode || '-')}</b></div><div class="detail-cell"><span>${translate('وصف العطل')}</span><b data-preserve-text>${esc(repair.fault || '-')}</b></div><div class="detail-cell"><span>${translate('تاريخ الاستلام')}</span><b data-preserve-text>${esc(repair.inDate || '-')}</b></div><div class="detail-cell"><span>${translate('موعد التسليم المتوقع')}</span><b data-preserve-text>${esc(repair.outDate || '-')}</b></div><div class="detail-cell"><span>${translate('تاريخ إتمام التصليح')}</span><b data-preserve-text>${esc(completion || repair.deliveredDate || '-')}</b></div><div class="detail-cell"><span>${translate('الحالة')}</span><b data-preserve-text>${esc(translate(repair.status || 'قيد الانتظار', settings.language))}</b></div><div class="detail-cell"><span>${translate('إجمالي السعر')}</span><b>${money(totals.total)}</b></div><div class="detail-cell"><span>${translate('التسبيق')}</span><b>${money(totals.advance)}</b></div><div class="detail-cell"><span>${translate('المتبقي')}</span><b>${money(totals.remaining)}</b></div></div></div>`;
+        }).join('');
+        $('customerProfileBody').innerHTML = `<div><h3 dir="auto" data-preserve-text>${esc(profile.name || '')}</h3><div dir="auto" data-preserve-text>${esc(profile.phone || '-')}</div><p>${translate('سجل التصليحات الكامل')} · ${translate('عدد التصليحات: ')}${profile.repairs.length}</p></div>${history || `<div class="empty">${translate('لا توجد تصليحات لهذا الزبون')}</div>`}`;
+        localizeTree();
+    }
     function renderStock() {
         entries($('stockList'), db.stock.map((p) =>
             `<div class="entry"><div class="row"><strong>${esc(p.name)}</strong>${p.qty <= p.minQty ? '<span class="pill" style="background:#fff1df;color:#805c16">مخزون منخفض</span>' : ''}</div><div class="muted">باركود: ${esc(p.barcode || '-')} · الكمية: ${esc(p.qty)} · شراء: ${money(p.buy)} · بيع: ${money(p.sell)} · التنبيه عند ${esc(p.minQty)}</div><button class="btn small danger" onclick="removeRecord('stock','${esc(p.id)}')">حذف</button></div>`
@@ -773,21 +873,29 @@
         ).join(''), 'لا توجد حركات يدوية');
     }
     function renderReports() {
-        const from = $('reportFrom').value, to = $('reportTo').value;
-        const totals = HocinBusiness.profitSummary(db, from, to);
+        const periodType = $('reportPeriodType').value;
+        const period = periodType === 'month' ? $('reportMonth').value : $('reportYear').value;
+        if ((periodType === 'month' && !/^\d{4}-\d{2}$/.test(period)) ||
+            (periodType === 'year' && !/^\d{4}$/.test(period))) {
+            $('reportStats').innerHTML = `<div class="empty">${translate('اختر فترة صالحة', settings.language)}</div>`;
+            return;
+        }
+        const range = HocinBusiness.periodBounds(periodType, period);
+        $('reportMonthWrap').classList.toggle('hidden', periodType !== 'month');
+        $('reportYearWrap').classList.toggle('hidden', periodType !== 'year');
+        const totals = HocinBusiness.profitSummary(db, range.from, range.to);
         $('reportStats').innerHTML = stat('إيرادات التصليحات', money(totals.repairRevenue)) +
             stat('رأس مال قطع الغيار', money(totals.sparePartCost)) +
             stat('صافي ربح التصليحات', money(totals.repairProfit)) +
-            stat('ربح المبيعات', money(totals.salesProfit)) + stat('المصاريف', money(totals.expenses)) +
-            stat('صافي الربح', money(totals.totalProfit));
-        const month = today.slice(0, 7);
-        const lastDay = new Date(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0).getDate();
-        const summary = HocinBusiness.profitSummary(db, month + '-01', month + '-' + String(lastDay).padStart(2, '0'));
-        $('monthSummary').innerHTML = `<div class="stats">${stat('إيرادات التصليحات', money(summary.repairRevenue))}${stat('رأس مال قطع الغيار', money(summary.sparePartCost))}${stat('صافي ربح التصليحات', money(summary.repairProfit))}${stat('ربح المبيعات', money(summary.salesProfit))}${stat('المصاريف', money(summary.expenses))}${stat('إجمالي صافي الربح', money(summary.totalProfit))}</div>`;
+            stat('إيرادات المبيعات', money(totals.salesRevenue)) +
+            stat('تكلفة المنتجات المباعة', money(totals.salesCost)) +
+            stat('ربح المبيعات', money(totals.salesProfit)) +
+            stat('المصاريف', money(totals.expenses)) +
+            stat('إجمالي صافي الربح', money(totals.totalProfit));
     }
     function renderHome() {
         const current = HocinBusiness.profitSummary(db);
-        $('homeStats').innerHTML = stat('التصليحات المفتوحة', db.repairs.filter((r) => r.status !== 'تم التسليم').length) +
+        $('homeStats').innerHTML = stat('التصليحات المفتوحة', db.repairs.filter((r) => !HocinBusiness.isRepairCompleted(r)).length) +
             stat('منتجات المخزون', db.stock.length) + stat('مبيعات اليوم', money(db.sales.filter((s) => s.date === today).reduce((a, s) => a + s.price * s.qty, 0))) +
             stat('صافي الربح', money(current.totalProfit));
         const low = HocinBusiness.lowStockItems(db);
@@ -830,7 +938,8 @@
         renderNavigation();
     }
     $('rIn').value = today;
-    $('reportFrom').value = today.slice(0, 8) + '01'; $('reportTo').value = today;
+    $('reportMonth').value = today.slice(0, 7);
+    $('reportYear').value = today.slice(0, 4);
     $('rCustomerSelect').value = '__new';
     if (window.AndroidPrinter && AndroidPrinter.setLanguage) AndroidPrinter.setLanguage(settings.language);
     nav(); render();

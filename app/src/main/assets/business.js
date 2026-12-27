@@ -14,8 +14,21 @@
             if (!Array.isArray(db[key])) db[key] = [];
         });
         db.version = Math.max(Number(db.version) || 0, 2);
-        db.repairs.forEach((item) => {
-            if (item.price == null) item.price = 0;
+        const repairIds = new Set(db.repairs.filter((item) => item.id != null && item.id !== '')
+            .map((item) => String(item.id)));
+        const receiptNumbers = new Set(db.repairs.map((item) => String(item.receiptNo || ''))
+            .filter(Boolean));
+        let nextLegacyReceipt = db.repairs.reduce((max, repair) => {
+            const match = String(repair.receiptNo || '').match(/^REP-(\d+)$/);
+            return match ? Math.max(max, Number(match[1])) : max;
+        }, 0) + 1;
+        db.repairs.forEach((item, index) => {
+            if (item.id == null || item.id === '') {
+                let id = `legacy-repair-${makeId()}`;
+                while (repairIds.has(id)) id = `legacy-repair-${makeId()}`;
+                item.id = id;
+                repairIds.add(id);
+            }
             item.fee = amount(item.fee == null ? item.price : item.fee);
             item.advance = amount(item.advance);
             if (!Array.isArray(item.parts)) item.parts = [];
@@ -29,7 +42,18 @@
             item.balance = repairTotals(item).remaining;
             if (!item.receiptNo) {
                 const match = String(item.id || '').match(/\d+/);
-                item.receiptNo = 'REP-' + String(match ? Number(match[0]) : 0).padStart(5, '0');
+                let receipt = String(item.id).startsWith('legacy-repair-') ? '' :
+                    match ? 'REP-' + String(Number(match[0])).padStart(5, '0') : '';
+                if (!receipt || receiptNumbers.has(receipt)) {
+                    do {
+                        receipt = 'REP-' + String(nextLegacyReceipt++).padStart(5, '0');
+                    } while (receiptNumbers.has(receipt));
+                }
+                item.receiptNo = receipt;
+                receiptNumbers.add(receipt);
+            }
+            if (isRepairCompleted(item) && !item.completionDate) {
+                item.completionDate = item.deliveredDate || item.inDate || '';
             }
         });
         db.stock.forEach((item) => {
@@ -55,7 +79,9 @@
         const partsCost = (Array.isArray(repair.parts) ? repair.parts : [])
             .reduce((sum, part) => sum + amount(part.unitCost == null ? part.cost : part.unitCost) *
                 Math.max(0, amount(part.qty) || 1), 0);
-        const total = fee + partsTotal;
+        const total = amount(repair.totalPrice != null
+            ? repair.totalPrice
+            : repair.price != null ? repair.price : fee + partsTotal);
         return {
             fee, advance, partsTotal, partsCost, total,
             repairProfit: total - partsCost,
@@ -122,54 +148,228 @@
         return { ...normalizeSettings(settings), language: languageConfig(language).language };
     }
 
+    function isRepairCompleted(repair) {
+        return ['تم التصليح', 'تم التسليم', 'Repaired', 'Delivered'].includes(String(repair.status || ''));
+    }
+
+    function repairCompletionDate(repair) {
+        return String(repair.completionDate || repair.deliveredDate || repair.inDate || '');
+    }
+
+    function findRepair(db, id) {
+        if (!db || !Array.isArray(db.repairs) || id == null) return null;
+        return db.repairs.find((repair) => repair.id != null && String(repair.id) === String(id)) || null;
+    }
+
+    function completeRepair(repair, date) {
+        if (!repair || isRepairCompleted(repair)) return false;
+        repair.status = 'تم التصليح';
+        repair.completionDate = String(date || '');
+        return true;
+    }
+
+    function setRepairWaiting(repair) {
+        if (!repair || isRepairCompleted(repair)) return false;
+        const changed = repair.status !== 'قيد الانتظار';
+        repair.status = 'قيد الانتظار';
+        return changed;
+    }
+
+    function periodBounds(type, value) {
+        const period = String(value || '');
+        if (type === 'month' && /^\d{4}-\d{2}$/.test(period)) {
+            const [year, month] = period.split('-').map(Number);
+            if (month >= 1 && month <= 12) {
+                const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
+                return { from: `${period}-01`, to: `${period}-${String(lastDay).padStart(2, '0')}` };
+            }
+        }
+        if (type === 'year' && /^\d{4}$/.test(period)) {
+            return { from: `${period}-01-01`, to: `${period}-12-31` };
+        }
+        throw new RangeError('Invalid reporting period');
+    }
+
     function profitSummary(db, from, to) {
-        const inRange = (entry) => {
-            const date = String(entry.date || entry.inDate || '');
+        const inRange = (entry, date) => {
+            date = String(date || '');
             return (!from || date >= from) && (!to || date <= to);
         };
-        const repairRecords = db.repairs.filter(inRange);
+        const repairRecords = db.repairs.filter((repair) =>
+            isRepairCompleted(repair) && inRange(repair, repairCompletionDate(repair))
+        );
         const repairRevenue = repairRecords
             .reduce((sum, item) => sum + repairTotals(item).total, 0);
         const sparePartCost = repairRecords
             .reduce((sum, item) => sum + repairTotals(item).partsCost, 0);
         const repairProfit = repairRevenue - sparePartCost;
-        const salesProfit = db.sales.filter(inRange)
-            .reduce((sum, item) => sum + (amount(item.price) - amount(item.buy)) * amount(item.qty), 0);
-        const expenses = db.expenses.filter(inRange)
+        const salesRecords = db.sales.filter((sale) => inRange(sale, sale.date));
+        const salesRevenue = salesRecords
+            .reduce((sum, item) => sum + amount(item.price) * amount(item.qty), 0);
+        const salesCost = salesRecords
+            .reduce((sum, item) => sum + amount(item.buy) * amount(item.qty), 0);
+        const salesProfit = salesRevenue - salesCost;
+        const expenses = db.expenses.filter((expense) => inRange(expense, expense.date))
             .reduce((sum, item) => sum + amount(item.amount), 0);
         return {
-            repairRevenue, sparePartCost, repairProfit, salesProfit, expenses,
-            totalProfit: repairProfit + salesProfit - expenses
+            repairRevenue, sparePartCost, repairProfit,
+            salesRevenue, salesCost, salesProfit, expenses,
+            totalProfit: repairProfit + salesProfit
         };
     }
 
+    function fitLabelLayout(rows, width, height, measureText) {
+        if (!Array.isArray(rows) || rows.length !== 4 || !Number.isInteger(width) ||
+            !Number.isInteger(height) || width < 1 || height < 1 || typeof measureText !== 'function') {
+            throw new RangeError('Invalid label layout');
+        }
+        const marginX = Math.max(3, Math.round(width * 0.03));
+        const marginY = Math.max(2, Math.round(height * 0.04));
+        const availableWidth = width - marginX * 2;
+        const availableHeight = height - marginY * 2;
+        const wrap = (text, fontSize) => {
+            const words = String(text).trim().split(/\s+/).filter(Boolean);
+            const lines = [];
+            let line = '';
+            words.forEach((word) => {
+                const candidate = line ? `${line} ${word}` : word;
+                if (line && measureText(candidate, fontSize) > availableWidth) {
+                    lines.push(line);
+                    line = word;
+                } else {
+                    line = candidate;
+                }
+            });
+            if (line) lines.push(line);
+            return lines.length ? lines : [''];
+        };
+        const maxFont = Math.min(34, Math.floor(availableHeight / rows.length));
+        for (let fontSize = maxFont; fontSize >= 9; fontSize--) {
+            const lines = rows.map((row) => wrap(row.text == null ? row : row.text, fontSize));
+            const lineHeight = Math.ceil(fontSize * 1.18);
+            const gap = Math.max(1, Math.floor(fontSize * 0.16));
+            const neededHeight = lines.reduce((sum, rowLines) => sum + rowLines.length * lineHeight, 0) +
+                gap * (rows.length - 1);
+            if (neededHeight > availableHeight) continue;
+            let y = marginY + Math.floor((availableHeight - neededHeight) / 2);
+            const fittedRows = rows.map((row, index) => {
+                const rowHeight = lines[index].length * lineHeight;
+                const fitted = {
+                    text: row.text == null ? String(row) : String(row.text),
+                    lines: lines[index], x: marginX, y, width: availableWidth,
+                    height: rowHeight, fontSize, bold: Boolean(row.bold),
+                    direction: row.direction || 'auto'
+                };
+                y += rowHeight + gap;
+                return fitted;
+            });
+            return { width, height, marginX, marginY, rows: fittedRows };
+        }
+        throw new RangeError('Label is too small to fit all required text');
+    }
+
+    function searchText(value) {
+        return String(value || '').normalize('NFKC').toLocaleLowerCase()
+            .replace(/[٠-٩]/g, (digit) => String(digit.charCodeAt(0) - 0x660))
+            .replace(/[۰-۹]/g, (digit) => String(digit.charCodeAt(0) - 0x6f0));
+    }
+
+    function searchPhone(value) {
+        return searchText(value).replace(/\D/g, '');
+    }
+
+    function legacyCustomerKey(person, fallback) {
+        const phone = searchPhone(person.phone);
+        const name = searchText(person.name || person.customer);
+        return phone ? `legacy-phone:${phone}` : name ? `legacy-name:${name}` : `legacy-empty:${fallback}`;
+    }
+
+    function customerGroups(db) {
+        const groups = new Map();
+        const values = (Array.isArray(db.customers) ? db.customers : []);
+        const repairs = Array.isArray(db.repairs) ? db.repairs : [];
+        const create = (key, person) => {
+            const group = {
+                key, customerId: person.customerId == null ? person.id : person.customerId,
+                name: String(person.name || person.customer || ''),
+                phone: String(person.phone || ''), repairs: []
+            };
+            groups.set(key, group);
+            return group;
+        };
+        values.forEach((customer, index) => {
+            const key = customer.id != null
+                ? `customer-id:${String(customer.id)}`
+                : legacyCustomerKey(customer, index);
+            const group = groups.get(key) || create(key, customer);
+            if (!group.name && customer.name) group.name = String(customer.name);
+            if (!group.phone && customer.phone) group.phone = String(customer.phone);
+        });
+        repairs.forEach((repair, index) => {
+            let group;
+            if (repair.customerId != null) {
+                const key = `customer-id:${String(repair.customerId)}`;
+                group = groups.get(key) || create(key, repair);
+            } else {
+                const phone = searchPhone(repair.phone);
+                const name = searchText(repair.customer);
+                group = Array.from(groups.values()).find((candidate) =>
+                    phone && searchPhone(candidate.phone) === phone &&
+                    (!name || searchText(candidate.name) === name)
+                ) || (phone ? Array.from(groups.values()).find((candidate) =>
+                    searchPhone(candidate.phone) === phone
+                ) : null) || (name ? Array.from(groups.values()).find((candidate) =>
+                    searchText(candidate.name) === name
+                ) : null);
+                if (!group) {
+                    const key = legacyCustomerKey(repair, index);
+                    group = groups.get(key) || create(key, repair);
+                }
+            }
+            if (!group.name && repair.customer) group.name = String(repair.customer);
+            if (!group.phone && repair.phone) group.phone = String(repair.phone);
+            if (!group.repairs.includes(repair)) group.repairs.push(repair);
+        });
+        return Array.from(groups.values());
+    }
+
+    function searchCustomerDirectory(db, query) {
+        const term = searchText(query).trim();
+        if (!term) return { customers: [], repairs: [] };
+        const phoneTerm = searchPhone(query);
+        const repairs = Array.isArray(db.repairs) ? db.repairs : [];
+        const exactReceiptMatches = repairs.filter((repair) =>
+            searchText(repair.receiptNo) === term
+        );
+        const receiptMatches = exactReceiptMatches.length ? exactReceiptMatches : repairs.filter((repair) =>
+            searchText(repair.receiptNo).includes(term)
+        );
+        const receiptQuery = /^rep-/.test(term);
+        const customers = customerGroups(db).filter((group) =>
+            receiptQuery
+                ? receiptMatches.some((repair) => group.repairs.includes(repair))
+                : searchText(group.name).includes(term) ||
+                    (phoneTerm && searchPhone(group.phone).includes(phoneTerm)) ||
+                    group.repairs.some((repair) =>
+                        searchText(repair.customer).includes(term) ||
+                        (phoneTerm && searchPhone(repair.phone).includes(phoneTerm))
+                    )
+        );
+        return { customers, repairs: receiptMatches };
+    }
+
+    function customerProfile(db, key) {
+        return customerGroups(db).find((group) => group.key === String(key)) || null;
+    }
+
     function customerRepairHistory(db, query) {
-        const term = String(query || '').trim().toLocaleLowerCase();
-        if (!term) return [];
-        const matchedCustomers = db.customers.filter((customer) =>
-            [customer.name, customer.phone].some((value) =>
-                String(value || '').toLocaleLowerCase().includes(term))
-        );
-        const matchedCustomerIds = new Set(matchedCustomers.map((customer) => String(customer.id)));
-        const matchedNames = new Set(matchedCustomers.map((customer) => String(customer.name || '').toLocaleLowerCase()));
-        const matchedPhones = new Set(matchedCustomers.map((customer) => String(customer.phone || '')));
-        const matchingRepairs = db.repairs.filter((repair) =>
-            [repair.customer, repair.phone, repair.receiptNo].some((value) =>
-                String(value || '').toLocaleLowerCase().includes(term)) ||
-            (repair.customerId != null && matchedCustomerIds.has(String(repair.customerId))) ||
-            matchedNames.has(String(repair.customer || '').toLocaleLowerCase()) ||
-            (repair.phone && matchedPhones.has(String(repair.phone)))
-        );
-        const customerNames = new Set(matchingRepairs.map((repair) =>
-            `${String(repair.customer || '').toLocaleLowerCase()}|${String(repair.phone || '')}`
-        ));
-        return db.repairs.filter((repair) =>
-            matchingRepairs.includes(repair) ||
-            (repair.customerId != null && matchedCustomerIds.has(String(repair.customerId))) ||
-            matchedNames.has(String(repair.customer || '').toLocaleLowerCase()) ||
-            (repair.phone && matchedPhones.has(String(repair.phone))) ||
-            customerNames.has(`${String(repair.customer || '').toLocaleLowerCase()}|${String(repair.phone || '')}`)
-        );
+        const directory = searchCustomerDirectory(db, query);
+        const seen = new Set();
+        return directory.customers.flatMap((group) => group.repairs).filter((repair) => {
+            if (seen.has(repair)) return false;
+            seen.add(repair);
+            return true;
+        });
     }
 
     function createNavigationState(page) {
@@ -182,7 +382,7 @@
             ? { page: destination, screen: 'page' }
             : { ...destination };
         if (current && current.page === next.page && current.screen === next.screen &&
-            current.repairId === next.repairId) return state;
+            current.repairId === next.repairId && current.customerKey === next.customerKey) return state;
         state.push(next);
         return state;
     }
@@ -264,8 +464,8 @@
         const totals = repairTotals(repair);
         const en = language === 'en';
         const label = en
-            ? { title: 'REPAIR RECEIPT', customer: 'Customer: ', phone: 'Phone: ', device: 'Device: ', code: 'Device code: ', fault: 'Fault: ', received: 'Received: ', fee: 'Repair fee: ', advance: 'Advance: ', remaining: 'Remaining: ', parts: 'Spare parts: ', thanks: 'Thank you' }
-            : { title: 'وصل تصليح', customer: 'الزبون: ', phone: 'رقم الهاتف: ', device: 'نوع الجهاز: ', code: 'رمز الجهاز: ', fault: 'العطل: ', received: 'تاريخ الاستلام: ', delivery: 'التسليم المتوقع: ', fee: 'أجرة التصليح: ', advance: 'التسبيق: ', remaining: 'الباقي: ', parts: 'قطع الغيار: ', thanks: 'شكرا لثقتكم بنا' };
+            ? { title: 'REPAIR RECEIPT', customer: 'Customer: ', phone: 'Phone: ', device: 'Device: ', code: 'Device code: ', fault: 'Fault: ', received: 'Received: ', total: 'Total charged: ', advance: 'Advance: ', remaining: 'Remaining: ', parts: 'Spare parts: ', thanks: 'Thank you' }
+            : { title: 'وصل تصليح', customer: 'الزبون: ', phone: 'رقم الهاتف: ', device: 'نوع الجهاز: ', code: 'رمز الجهاز: ', fault: 'العطل: ', received: 'تاريخ الاستلام: ', delivery: 'التسليم المتوقع: ', total: 'الإجمالي على الزبون: ', advance: 'التسبيق: ', remaining: 'الباقي: ', parts: 'قطع الغيار: ', thanks: 'شكرا لثقتكم بنا' };
         if (en) label.delivery = 'Expected delivery: ';
         return [
             { text: 'HOCIN TELECOM', bold: true, direction: 'ltr' },
@@ -279,13 +479,16 @@
             { text: label.fault + (repair.fault || '') },
             { text: label.received + (repair.inDate || '-') },
             { text: label.delivery + (repair.outDate || '-') },
-            { text: label.fee + formatAmount(totals.fee) + ' ' + currency },
+            { text: label.total + formatAmount(totals.total) + ' ' + currency },
             { text: label.advance + formatAmount(totals.advance) + ' ' + currency },
             { text: label.remaining + formatAmount(totals.remaining) + ' ' + currency },
-            ...(repair.parts || []).map((part) => ({
-                text: label.parts + part.name + ' × ' + (part.qty || 1) + ' · ' +
-                    formatAmount(amount(part.unitPrice == null ? part.price : part.unitPrice) * (part.qty || 1)) + ' ' + currency
-            })),
+            ...(repair.parts || []).map((part) => {
+                const unitPrice = amount(part.unitPrice == null ? part.price : part.unitPrice);
+                return {
+                    text: label.parts + part.name + ' × ' + (part.qty || 1) +
+                        (unitPrice > 0 ? ' · ' + formatAmount(unitPrice * (part.qty || 1)) + ' ' + currency : '')
+                };
+            }),
             { text: '------------------------------', direction: 'ltr' },
             { text: label.thanks }
         ];
@@ -384,8 +587,11 @@
     return {
         COLLECTIONS, normalizeDatabase, amount, repairTotals, consumeInventoryParts, restoreInventoryParts,
         languageConfig, normalizeSettings,
-        setLanguagePreference, nextReceiptNo,
-        profitSummary, customerRepairHistory, createNavigationState, navigate, navigateBack,
+        setLanguagePreference, nextReceiptNo, isRepairCompleted, repairCompletionDate, findRepair,
+        completeRepair, setRepairWaiting,
+        periodBounds, profitSummary, fitLabelLayout,
+        customerRepairHistory, searchCustomerDirectory, customerProfile,
+        createNavigationState, navigate, navigateBack,
         lowStockItems, partyBalance, mergeDatabase, createBackup, restoreBackup, repairReceiptRows,
         repairLabelRows, escPosRasterBytes, labelProtocolBytes, bytesToBase64, makeId
     };
