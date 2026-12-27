@@ -20,8 +20,11 @@
             item.advance = amount(item.advance);
             if (!Array.isArray(item.parts)) item.parts = [];
             item.parts = item.parts.map((part) => ({
+                ...part,
                 name: String(part.name || ''),
-                price: amount(part.price)
+                qty: Math.max(1, amount(part.qty) || 1),
+                unitCost: amount(part.unitCost == null ? part.cost : part.unitCost),
+                unitPrice: amount(part.unitPrice == null ? part.price : part.unitPrice)
             }));
             item.balance = repairTotals(item).remaining;
             if (!item.receiptNo) {
@@ -47,9 +50,42 @@
         const fee = amount(repair.fee == null ? repair.price : repair.fee);
         const advance = amount(repair.advance);
         const partsTotal = (Array.isArray(repair.parts) ? repair.parts : [])
-            .reduce((sum, part) => sum + amount(part.price), 0);
+            .reduce((sum, part) => sum + amount(part.unitPrice == null ? part.price : part.unitPrice) *
+                Math.max(0, amount(part.qty) || 1), 0);
+        const partsCost = (Array.isArray(repair.parts) ? repair.parts : [])
+            .reduce((sum, part) => sum + amount(part.unitCost == null ? part.cost : part.unitCost) *
+                Math.max(0, amount(part.qty) || 1), 0);
         const total = fee + partsTotal;
-        return { fee, advance, partsTotal, total, remaining: Math.max(0, total - advance) };
+        return {
+            fee, advance, partsTotal, partsCost, total,
+            repairProfit: total - partsCost,
+            remaining: Math.max(0, total - advance)
+        };
+    }
+
+    function consumeInventoryParts(stock, parts) {
+        const required = new Map();
+        (Array.isArray(parts) ? parts : []).forEach((part) => {
+            const key = String(part.stockId);
+            required.set(key, (required.get(key) || 0) + Math.max(1, amount(part.qty) || 1));
+        });
+        for (const [stockId, qty] of required) {
+            const product = stock.find((item) => String(item.id) === stockId);
+            if (!product || amount(product.qty) < qty) {
+                throw new RangeError('Repair part is unavailable in inventory');
+            }
+        }
+        for (const [stockId, qty] of required) {
+            const product = stock.find((item) => String(item.id) === stockId);
+            product.qty = amount(product.qty) - qty;
+        }
+    }
+
+    function restoreInventoryParts(stock, parts) {
+        (Array.isArray(parts) ? parts : []).forEach((part) => {
+            const product = stock.find((item) => String(item.id) === String(part.stockId));
+            if (product) product.qty = amount(product.qty) + Math.max(1, amount(part.qty) || 1);
+        });
     }
 
     function languageConfig(language) {
@@ -91,13 +127,70 @@
             const date = String(entry.date || entry.inDate || '');
             return (!from || date >= from) && (!to || date <= to);
         };
-        const repairProfit = db.repairs.filter(inRange)
-            .reduce((sum, item) => sum + amount(item.price), 0);
+        const repairRecords = db.repairs.filter(inRange);
+        const repairRevenue = repairRecords
+            .reduce((sum, item) => sum + repairTotals(item).total, 0);
+        const sparePartCost = repairRecords
+            .reduce((sum, item) => sum + repairTotals(item).partsCost, 0);
+        const repairProfit = repairRevenue - sparePartCost;
         const salesProfit = db.sales.filter(inRange)
             .reduce((sum, item) => sum + (amount(item.price) - amount(item.buy)) * amount(item.qty), 0);
         const expenses = db.expenses.filter(inRange)
             .reduce((sum, item) => sum + amount(item.amount), 0);
-        return { repairProfit, salesProfit, expenses, totalProfit: repairProfit + salesProfit - expenses };
+        return {
+            repairRevenue, sparePartCost, repairProfit, salesProfit, expenses,
+            totalProfit: repairProfit + salesProfit - expenses
+        };
+    }
+
+    function customerRepairHistory(db, query) {
+        const term = String(query || '').trim().toLocaleLowerCase();
+        if (!term) return [];
+        const matchedCustomers = db.customers.filter((customer) =>
+            [customer.name, customer.phone].some((value) =>
+                String(value || '').toLocaleLowerCase().includes(term))
+        );
+        const matchedCustomerIds = new Set(matchedCustomers.map((customer) => String(customer.id)));
+        const matchedNames = new Set(matchedCustomers.map((customer) => String(customer.name || '').toLocaleLowerCase()));
+        const matchedPhones = new Set(matchedCustomers.map((customer) => String(customer.phone || '')));
+        const matchingRepairs = db.repairs.filter((repair) =>
+            [repair.customer, repair.phone, repair.receiptNo].some((value) =>
+                String(value || '').toLocaleLowerCase().includes(term)) ||
+            (repair.customerId != null && matchedCustomerIds.has(String(repair.customerId))) ||
+            matchedNames.has(String(repair.customer || '').toLocaleLowerCase()) ||
+            (repair.phone && matchedPhones.has(String(repair.phone)))
+        );
+        const customerNames = new Set(matchingRepairs.map((repair) =>
+            `${String(repair.customer || '').toLocaleLowerCase()}|${String(repair.phone || '')}`
+        ));
+        return db.repairs.filter((repair) =>
+            matchingRepairs.includes(repair) ||
+            (repair.customerId != null && matchedCustomerIds.has(String(repair.customerId))) ||
+            matchedNames.has(String(repair.customer || '').toLocaleLowerCase()) ||
+            (repair.phone && matchedPhones.has(String(repair.phone))) ||
+            customerNames.has(`${String(repair.customer || '').toLocaleLowerCase()}|${String(repair.phone || '')}`)
+        );
+    }
+
+    function createNavigationState(page) {
+        return [{ page: page || 'home', screen: 'page' }];
+    }
+
+    function navigate(state, destination) {
+        const current = state[state.length - 1];
+        const next = typeof destination === 'string'
+            ? { page: destination, screen: 'page' }
+            : { ...destination };
+        if (current && current.page === next.page && current.screen === next.screen &&
+            current.repairId === next.repairId) return state;
+        state.push(next);
+        return state;
+    }
+
+    function navigateBack(state) {
+        if (!Array.isArray(state) || state.length <= 1) return false;
+        state.pop();
+        return true;
     }
 
     function lowStockItems(db) {
@@ -137,6 +230,36 @@
         return normalizeDatabase(merged);
     }
 
+    function createBackup(db, settings) {
+        return {
+            format: 'hocin-telecom-backup',
+            version: 1,
+            exportedAt: new Date().toISOString(),
+            db: normalizeDatabase(JSON.parse(JSON.stringify(db))),
+            settings: normalizeSettings(settings)
+        };
+    }
+
+    function restoreBackup(currentDb, currentSettings, backup) {
+        if (!backup || typeof backup !== 'object' || Array.isArray(backup)) {
+            throw new TypeError('Invalid backup document');
+        }
+        const wrapped = backup.format === 'hocin-telecom-backup' && backup.db &&
+            typeof backup.db === 'object' && !Array.isArray(backup.db);
+        const incomingDb = wrapped ? backup.db : backup;
+        if (!Array.isArray(incomingDb.repairs) || !Array.isArray(incomingDb.stock) ||
+            !Array.isArray(incomingDb.sales)) {
+            throw new TypeError('Backup is missing required legacy collections');
+        }
+        const nextSettings = wrapped && backup.settings
+            ? normalizeSettings(backup.settings)
+            : normalizeSettings(currentSettings);
+        return {
+            db: mergeDatabase(currentDb, incomingDb),
+            settings: nextSettings
+        };
+    }
+
     function repairReceiptRows(repair, currency, language) {
         const totals = repairTotals(repair);
         const en = language === 'en';
@@ -160,7 +283,8 @@
             { text: label.advance + formatAmount(totals.advance) + ' ' + currency },
             { text: label.remaining + formatAmount(totals.remaining) + ' ' + currency },
             ...(repair.parts || []).map((part) => ({
-                text: label.parts + part.name + ' · ' + formatAmount(part.price) + ' ' + currency
+                text: label.parts + part.name + ' × ' + (part.qty || 1) + ' · ' +
+                    formatAmount(amount(part.unitPrice == null ? part.price : part.unitPrice) * (part.qty || 1)) + ' ' + currency
             })),
             { text: '------------------------------', direction: 'ltr' },
             { text: label.thanks }
@@ -236,9 +360,13 @@
     }
 
     function repairLabelRows(repair, language) {
+        const total = repairTotals(repair).total;
+        const price = total.toLocaleString('en-US', { useGrouping: false });
         return language === 'en'
-            ? [`Receipt: ${repair.receiptNo || ''}`, repair.customer || '', repair.phone || '', repair.device || '']
-            : [`رقم الوصل: ${repair.receiptNo || ''}`, repair.customer || '', repair.phone || '', repair.device || ''];
+            ? [`Receipt: ${repair.receiptNo || ''}`, `Customer: ${repair.customer || ''}`,
+                `Fault: ${repair.fault || ''}`, `Total: ${price} DA`]
+            : [`رقم الوصل: ${repair.receiptNo || ''}`, `الزبون: ${repair.customer || ''}`,
+                `العطل: ${repair.fault || ''}`, `الإجمالي: ${price} دج`];
     }
 
     function bytesToBase64(bytes) {
@@ -254,9 +382,11 @@
     }
 
     return {
-        COLLECTIONS, normalizeDatabase, amount, repairTotals, languageConfig, normalizeSettings,
+        COLLECTIONS, normalizeDatabase, amount, repairTotals, consumeInventoryParts, restoreInventoryParts,
+        languageConfig, normalizeSettings,
         setLanguagePreference, nextReceiptNo,
-        profitSummary, lowStockItems, partyBalance, mergeDatabase, repairReceiptRows,
+        profitSummary, customerRepairHistory, createNavigationState, navigate, navigateBack,
+        lowStockItems, partyBalance, mergeDatabase, createBackup, restoreBackup, repairReceiptRows,
         repairLabelRows, escPosRasterBytes, labelProtocolBytes, bytesToBase64, makeId
     };
 });

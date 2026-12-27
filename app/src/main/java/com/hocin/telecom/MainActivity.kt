@@ -379,11 +379,18 @@ class MainActivity : Activity() {
     @Deprecated("Use the system back dispatcher in a future UI migration.")
     override fun onBackPressed() {
         val view = webView
-        if (view?.canGoBack() == true) {
-            view.goBack()
-        } else {
+        if (view == null) {
             super.onBackPressed()
+            return
         }
+        view.evaluateJavascript("window.HocinHandleBack ? window.HocinHandleBack() : false") { result ->
+            finishBackNavigation(view, result == "true")
+        }
+    }
+
+    private fun finishBackNavigation(view: WebView, handledByApp: Boolean) {
+        if (handledByApp) return
+        if (view.canGoBack()) view.goBack() else super.onBackPressed()
     }
 
     override fun onDestroy() {
